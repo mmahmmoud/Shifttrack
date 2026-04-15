@@ -1,0 +1,16 @@
+import { NextResponse } from "next/server";
+import { getSession } from "@/lib/session";
+
+export const dynamic = "force-dynamic";
+
+export async function GET() {
+  const session = await getSession();
+  if (!session) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
+  return NextResponse.json({
+    userId: session.userId,
+    clientId: session.clientId,
+    roleId: session.roleId,
+    role: session.role,
+    username: session.username,
+  });
+}

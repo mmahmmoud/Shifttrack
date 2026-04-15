@@ -1,0 +1,462 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum ClientStatus {
+  active
+  suspended
+  grace
+  archived
+}
+
+enum MissingCheckinAction {
+  absent
+  auto_checkin
+  ignore
+}
+
+enum MissingCheckoutAction {
+  auto_checkout
+  ignore
+  penalty
+}
+
+enum EmployeeGender {
+  Male
+  Female
+  Other
+}
+
+enum AttendanceStatus {
+  present
+  absent
+  incomplete
+}
+
+enum AttendanceSource {
+  mobile
+  admin
+  system
+  api
+}
+
+enum AttendanceLogType {
+  checkin
+  checkout
+  break_start
+  break_end
+}
+
+enum DataRetentionAction {
+  delete
+  archive
+}
+
+model Topadmin {
+  topadmin_id            Int       @id @default(autoincrement()) @db.UnsignedInt
+  topadmin_name          String    @db.VarChar(255)
+  topadmin_username      String    @unique @db.VarChar(255)
+  topadmin_password_hash String    @db.VarChar(255)
+  topadmin_email         String    @unique @db.VarChar(255)
+  topadmin_mobile        String    @db.VarChar(50)
+  topadmin_suspended     Boolean   @default(false)
+  created_at             DateTime  @default(now())
+  updated_at             DateTime  @updatedAt
+  deleted_at             DateTime?
+  audit_logs             AdminAuditLog[]
+  @@map("topadmin")
+}
+
+model AdminAuditLog {
+  admin_log_id   BigInt    @id @default(autoincrement()) @db.UnsignedBigInt
+  topadmin_id    Int?      @db.UnsignedInt
+  action_log     String?   @db.VarChar(50)
+  table_name_log String?   @db.VarChar(100)
+  record_id      Int?      @db.UnsignedInt
+  old_values     Json?
+  new_values     Json?
+  created_at     DateTime  @default(now())
+  topadmin       Topadmin? @relation(fields: [topadmin_id], references: [topadmin_id])
+  @@index([topadmin_id])
+  @@map("admin_audit_logs")
+}
+
+model Servicetype {
+  servicetype_id   Int      @id @default(autoincrement()) @db.UnsignedInt
+  servicetype_name String?  @db.VarChar(100)
+  created_at       DateTime @default(now())
+  updated_at       DateTime @updatedAt
+  clients          Client[]
+  @@map("servicetype")
+}
+
+model ClientFeature {
+  cfeatures_id   Int      @id @default(autoincrement()) @db.UnsignedInt
+  cfeatures_name String   @db.VarChar(255)
+  created_at     DateTime @default(now())
+  updated_at     DateTime @updatedAt
+  assignments    ClientFeatureAssignment[]
+  @@map("client_features")
+}
+
+model Country {
+  country_id   Int      @id @default(autoincrement()) @db.UnsignedInt
+  country_name String   @db.VarChar(200)
+  created_at   DateTime @default(now())
+  updated_at   DateTime @updatedAt
+  cities       City[]
+  @@map("countries")
+}
+
+model City {
+  city_id    Int      @id @default(autoincrement()) @db.UnsignedInt
+  country_id Int      @db.UnsignedInt
+  city_name  String   @db.VarChar(200)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+  country    Country  @relation(fields: [country_id], references: [country_id], onUpdate: Cascade)
+  clients    Client[]
+  @@map("cities")
+}
+
+model Client {
+  clients_id                    Int          @id @default(autoincrement()) @db.UnsignedInt
+  servicetype_id                Int          @db.UnsignedInt
+  city_id                       Int          @db.UnsignedInt
+  clients_name                  String       @db.VarChar(255)
+  clients_company               String       @db.VarChar(255)
+  clients_slogin                String?      @db.VarChar(255)
+  clients_logo                  String?      @db.VarChar(255)
+  clients_timezone              String?      @db.VarChar(50)
+  clients_address               String       @db.VarChar(255)
+  clients_tel                   String?      @db.VarChar(50)
+  clients_mobile                String       @db.VarChar(50)
+  clients_email                 String       @db.VarChar(255)
+  clients_max_users             Int          @db.UnsignedInt
+  clients_status                ClientStatus @default(active)
+  clients_subscription_end_date DateTime?    @db.Date
+  clients_data_delete_after     DateTime?    @db.Date
+  clients_suspended             Boolean      @default(false)
+  created_at                    DateTime     @default(now())
+  updated_at                    DateTime     @updatedAt
+  deleted_at                    DateTime?
+  servicetype             Servicetype               @relation(fields: [servicetype_id], references: [servicetype_id], onUpdate: Cascade)
+  city                    City                      @relation(fields: [city_id], references: [city_id], onUpdate: Cascade)
+  feature_assignments     ClientFeatureAssignment[]
+  policies                ClientPolicy[]
+  roles                   Role[]
+  user_accounts           Useraccount[]
+  employees               Employee[]
+  sites                   Site[]
+  shift_assignments       ShiftAssignment[]
+  attendance              Attendance[]
+  audit_logs              AuditLog[]
+  data_retention_policies DataRetentionPolicy[]
+  @@index([city_id])
+  @@map("clients")
+}
+
+model ClientFeatureAssignment {
+  cfassignment_id Int      @id @default(autoincrement()) @db.UnsignedInt
+  clients_id      Int      @db.UnsignedInt
+  cfeatures_id    Int      @db.UnsignedInt
+  created_at      DateTime @default(now())
+  updated_at      DateTime @updatedAt
+  client          Client        @relation(fields: [clients_id], references: [clients_id], onDelete: Cascade, onUpdate: Cascade)
+  feature         ClientFeature @relation(fields: [cfeatures_id], references: [cfeatures_id], onDelete: Cascade, onUpdate: Cascade)
+  @@map("client_feature_assignments")
+}
+
+model ClientPolicy {
+  policy_id                   Int                   @id @default(autoincrement()) @db.UnsignedInt
+  clients_id                  Int                   @db.UnsignedInt
+  policy_name                 String?               @db.VarChar(100)
+  effective_from              DateTime              @db.Date
+  effective_to                DateTime?             @db.Date
+  late_grace_minutes          Int                   @default(0)
+  early_leave_grace_minutes   Int                   @default(0)
+  overtime_allowed            Boolean               @default(true)
+  overtime_minimum_minutes    Int                   @default(0)
+  break_paid                  Boolean               @default(true)
+  break_minutes               Int                   @default(0)
+  auto_checkin_after_minutes  Int?
+  auto_checkout_after_minutes Int?
+  missing_checkin_action      MissingCheckinAction  @default(absent)
+  missing_checkout_action     MissingCheckoutAction @default(auto_checkout)
+  created_at                  DateTime              @default(now())
+  updated_at                  DateTime              @updatedAt
+  client                      Client                @relation(fields: [clients_id], references: [clients_id], onDelete: Cascade)
+  @@unique([clients_id, effective_from])
+  @@index([clients_id, effective_from, effective_to])
+  @@map("client_policies")
+}
+
+model Role {
+  role_id       Int              @id @default(autoincrement()) @db.UnsignedInt
+  clients_id    Int              @db.UnsignedInt
+  role_name     String           @db.VarChar(100)
+  created_at    DateTime         @default(now())
+  updated_at    DateTime         @updatedAt
+  client        Client           @relation(fields: [clients_id], references: [clients_id], onDelete: Cascade)
+  permissions   RolePermission[]
+  user_accounts Useraccount[]
+  @@unique([clients_id, role_name])
+  @@map("roles")
+}
+
+model Permission {
+  permission_id          Int              @id @default(autoincrement()) @db.UnsignedInt
+  permission_key         String           @unique @db.VarChar(100)
+  permission_description String?          @db.Text
+  created_at             DateTime         @default(now())
+  updated_at             DateTime         @updatedAt
+  deleted_at             DateTime?
+  role_permissions       RolePermission[]
+  @@map("permissions")
+}
+
+model RolePermission {
+  role_id       Int        @db.UnsignedInt
+  permission_id Int        @db.UnsignedInt
+  created_at    DateTime   @default(now())
+  updated_at    DateTime   @updatedAt
+  deleted_at    DateTime?
+  role          Role       @relation(fields: [role_id], references: [role_id], onDelete: Cascade)
+  permission    Permission @relation(fields: [permission_id], references: [permission_id], onDelete: Cascade)
+  @@id([role_id, permission_id])
+  @@map("role_permissions")
+}
+
+model Useraccount {
+  useraccount_id        Int         @id @default(autoincrement()) @db.UnsignedInt
+  clients_id            Int         @db.UnsignedInt
+  role_id               Int         @db.UnsignedInt
+  useraccount_name      String      @db.VarChar(255)
+  useraccount_email     String      @unique @db.VarChar(255)
+  useraccount_un        String      @unique @db.VarChar(255)
+  useraccount_pass_hash String      @db.VarChar(255)
+  created_at            DateTime    @default(now())
+  updated_at            DateTime    @updatedAt
+  deleted_at            DateTime?
+  client                Client      @relation(fields: [clients_id], references: [clients_id], onDelete: Cascade, onUpdate: Cascade)
+  role                  Role        @relation(fields: [role_id], references: [role_id], onDelete: Cascade, onUpdate: Cascade)
+  audit_logs            AuditLog[]
+  @@map("useraccount")
+}
+
+model Employee {
+  employee_id             Int            @id @default(autoincrement()) @db.UnsignedInt
+  clients_id              Int            @db.UnsignedInt
+  employee_fname          String         @db.VarChar(100)
+  employee_lname          String         @db.VarChar(100)
+  employee_gender         EmployeeGender
+  employee_DOB            DateTime       @db.Date
+  employee_phone          String         @db.VarChar(20)
+  employee_email          String         @unique @db.VarChar(150)
+  employee_country        String         @db.VarChar(60)
+  employee_city           String         @db.VarChar(60)
+  employee_address        String         @db.VarChar(200)
+  employee_un             String         @unique @db.VarChar(150)
+  employee_pass_hash      String         @db.VarChar(255)
+  employee_photo          String         @default("") @db.VarChar(255)
+  employee_photo_verified Boolean        @default(false)
+  employee_suspended      Boolean        @default(false)
+  employee_start_date     DateTime       @db.Date
+  employee_end_date       DateTime?      @db.Date
+  employee_notes          String?        @db.Text
+  created_at              DateTime       @default(now())
+  updated_at              DateTime       @updatedAt
+  deleted_at              DateTime?
+  client                  Client         @relation(fields: [clients_id], references: [clients_id], onDelete: Cascade, onUpdate: Cascade)
+  positions               EmpPos[]
+  @@index([clients_id])
+  @@index([deleted_at])
+  @@map("employee")
+}
+
+model Site {
+  site_id            Int       @id @default(autoincrement()) @db.UnsignedInt
+  clients_id         Int       @db.UnsignedInt
+  site_name          String    @db.VarChar(255)
+  site_phone         String    @default("") @db.VarChar(50)
+  site_email         String?   @db.VarChar(100)
+  site_country       String    @default("") @db.VarChar(100)
+  site_city          String    @default("") @db.VarChar(100)
+  site_address       String    @default("") @db.VarChar(255)
+  site_long          Decimal   @default(0) @db.Decimal(10, 8)
+  site_lat           Decimal   @default(0) @db.Decimal(11, 8)
+  site_radius        Decimal?  @db.Decimal(6, 2)
+  site_suspended     Boolean   @default(false)
+  site_sdate         DateTime? @db.Date
+  site_edate         DateTime? @db.Date
+  site_break_paid    Boolean   @default(true)
+  site_break_minutes Int       @default(30)
+  site_notes         String?   @db.Text
+  created_at         DateTime  @default(now())
+  updated_at         DateTime  @updatedAt
+  client             Client    @relation(fields: [clients_id], references: [clients_id], onDelete: Cascade)
+  positions          Position[]
+  @@map("sites")
+}
+
+model Position {
+  positions_id        Int      @id @default(autoincrement()) @db.UnsignedInt
+  sites_id            Int      @db.UnsignedInt
+  positions_name      String?  @db.VarChar(255)
+  positions_address   String?  @db.VarChar(255)
+  positions_long      Decimal  @default(0) @db.Decimal(10, 8)
+  positions_lat       Decimal  @default(0) @db.Decimal(11, 8)
+  positions_suspended Boolean  @default(false)
+  postions_notes      String?  @db.Text
+  created_at          DateTime @default(now())
+  updated_at          DateTime @updatedAt
+  site                Site     @relation(fields: [sites_id], references: [site_id], onDelete: Cascade, onUpdate: Cascade)
+  emp_pos             EmpPos[]
+  shifts              Shift[]
+  @@map("positions")
+}
+
+model EmpPos {
+  emppos_id        Int      @id @default(autoincrement()) @db.UnsignedInt
+  positions_id     Int      @db.UnsignedInt
+  employee_id      Int      @db.UnsignedInt
+  emppos_suspended Boolean  @default(false)
+  created_at       DateTime @default(now())
+  updated_at       DateTime @updatedAt
+  position         Position @relation(fields: [positions_id], references: [positions_id], onDelete: Cascade, onUpdate: Cascade)
+  employee         Employee @relation(fields: [employee_id], references: [employee_id], onDelete: Cascade, onUpdate: Cascade)
+  shift_assignments ShiftAssignment[]
+  @@unique([employee_id, positions_id])
+  @@map("emp_pos")
+}
+
+model Shift {
+  shift_id               Int      @id @default(autoincrement()) @db.UnsignedInt
+  positions_id           Int      @db.UnsignedInt
+  shift_name             String?  @db.VarChar(100)
+  shift_start            DateTime @db.Time()
+  shift_end              DateTime @db.Time()
+  shift_duration_minutes Int      @db.UnsignedInt
+  shift_break_minutes    Int      @default(0) @db.UnsignedInt
+  shift_late_permission  Int      @default(0)
+  shift_notes            String?  @db.Text
+  created_at             DateTime @default(now())
+  updated_at             DateTime @updatedAt
+  position               Position @relation(fields: [positions_id], references: [positions_id], onDelete: Cascade)
+  shift_assignments      ShiftAssignment[]
+  @@map("shifts")
+}
+
+model ShiftAssignment {
+  assignment_id   Int      @id @default(autoincrement()) @db.UnsignedInt
+  emppos_id       Int      @db.UnsignedInt
+  clients_id      Int      @db.UnsignedInt
+  shift_id        Int      @db.UnsignedInt
+  scheduled_start DateTime
+  scheduled_end   DateTime
+  work_date       DateTime @db.Date  // generated by MySQL, DO NOT write from app
+  created_at      DateTime @default(now())
+  updated_at      DateTime @updatedAt
+  emp_pos         EmpPos   @relation(fields: [emppos_id], references: [emppos_id], onDelete: Cascade, onUpdate: Cascade)
+  shift           Shift    @relation(fields: [shift_id], references: [shift_id], onDelete: Cascade, onUpdate: Cascade)
+  client          Client   @relation(fields: [clients_id], references: [clients_id], onDelete: Cascade, onUpdate: Cascade)
+  attendance      Attendance?
+  @@unique([emppos_id, scheduled_start, scheduled_end])
+  @@index([scheduled_start])
+  @@index([emppos_id])
+  @@index([clients_id, scheduled_start])
+  @@map("shift_assignments")
+}
+
+model Attendance {
+  atte_id                Int               @id @default(autoincrement()) @db.UnsignedInt
+  assignment_id          Int               @unique @db.UnsignedInt
+  clients_id             Int               @db.UnsignedInt
+  atte_checkinAt         DateTime?
+  atten_date             DateTime?         @db.Date  // generated by MySQL
+  atten_chekinLong       Decimal?          @db.Decimal(10, 8)
+  atten_chekinLat        Decimal?          @db.Decimal(11, 8)
+  atten_checkinAccuracy  Decimal?          @db.Decimal(10, 8)
+  atten_checkinOutside   Boolean           @default(false)
+  atte_checkoutAt        DateTime?
+  atten_chekoutLong      Decimal?          @db.Decimal(10, 8)
+  atten_chekoutLat       Decimal?          @db.Decimal(11, 8)
+  atten_checkoutOutside  Boolean           @default(false)
+  atten_checkoutAccuracy Decimal?          @db.Decimal(11, 8)
+  atten_late_minutes     Int               @default(0) @db.UnsignedInt
+  atten_early_leave      Int               @default(0) @db.UnsignedInt
+  atten_overtime_minutes Int               @default(0) @db.UnsignedInt
+  atten_workminutes      Int               @default(0) @db.UnsignedInt
+  atten_status           AttendanceStatus?
+  atten_source           AttendanceSource?
+  created_at             DateTime          @default(now())
+  updated_at             DateTime          @updatedAt
+  assignment             ShiftAssignment   @relation(fields: [assignment_id], references: [assignment_id], onDelete: Cascade, onUpdate: Cascade)
+  client                 Client            @relation(fields: [clients_id], references: [clients_id], onDelete: Cascade, onUpdate: Cascade)
+  calculations           AttendanceCalculation[]
+  @@index([clients_id])
+  @@index([atten_date])
+  @@index([assignment_id])
+  @@index([created_at])
+  @@map("attendance")
+}
+
+model AttendanceCalculation {
+  calc_id             BigInt    @id @default(autoincrement())
+  atte_id             Int?      @db.UnsignedInt
+  base_minutes        Int?
+  late_minutes        Int?
+  overtime_minutes    Int?
+  early_leave_minutes Int?
+  penalty_amount      Decimal?  @db.Decimal(10, 2)
+  overtime_pay        Decimal?  @db.Decimal(10, 2)
+  monthly_calc        DateTime? @db.Date
+  calculated_at       DateTime  @default(now())
+  updated_at          DateTime  @updatedAt
+  attendance          Attendance? @relation(fields: [atte_id], references: [atte_id], onUpdate: Cascade)
+  @@index([atte_id])
+  @@index([monthly_calc])
+  @@map("attendance_calculations")
+}
+
+model AuditLog {
+  log_id         BigInt    @id @default(autoincrement()) @db.UnsignedBigInt
+  useraccount_id Int?      @db.UnsignedInt
+  clients_id     Int?      @db.UnsignedInt
+  action_log     String?   @db.VarChar(50)
+  table_name_log String?   @db.VarChar(100)
+  record_id      Int?      @db.UnsignedInt
+  old_values     Json?
+  new_values     Json?
+  created_at     DateTime  @default(now())
+  useraccount    Useraccount? @relation(fields: [useraccount_id], references: [useraccount_id])
+  client         Client?      @relation(fields: [clients_id], references: [clients_id])
+  @@index([useraccount_id])
+  @@map("audit_logs")
+}
+
+model DataRetentionPolicy {
+  retention_id   Int                  @id @default(autoincrement())
+  clients_id     Int?                 @db.UnsignedInt
+  table_name     String?              @db.VarChar(100)
+  retention_days Int?
+  action         DataRetentionAction?
+  created_at     DateTime             @default(now())
+  client         Client?              @relation(fields: [clients_id], references: [clients_id], onDelete: Cascade)
+  @@index([clients_id, table_name])
+  @@map("data_retention_policies")
+}
+
+model ArchiveJob {
+  job_id        Int       @id @default(autoincrement())
+  table_name    String?   @db.VarChar(100)
+  last_run      DateTime?
+  status        String?   @db.VarChar(50)
+  records_moved Int?
+  @@map("archive_jobs")
+}
